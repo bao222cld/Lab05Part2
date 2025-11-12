@@ -1,130 +1,113 @@
-# 🧠 Lab 5 – Text Classification with RNNs (LSTM)
-
-## 1️⃣ Mục tiêu
-- Hiểu sự khác biệt giữa mô hình truyền thống (TF-IDF, Word2Vec) và mô hình học sâu (LSTM).  
-- Xây dựng và so sánh 4 mô hình phân loại văn bản cho bài toán **intent classification**.  
-- Đánh giá mô hình theo cả định lượng (F1-score, Loss) và định tính (hiểu ngữ cảnh).
+# 🧠 Lab 5 – Text Classification using RNN/LSTM
 
 ---
 
-## 2️⃣ Dữ liệu sử dụng
-- Bộ dữ liệu: **HWU Intents Dataset (hwu.tar.gz)**  
-  → gồm các câu truy vấn người dùng và nhãn ý định (`intent`).  
-- Số lượng mẫu sau tiền xử lý: **≈ 25.000 câu**.  
-- Tách tập:
-  - Train: 70%  
-  - Validation: 21%  
-  - Test: 9%  
-- Tiền xử lý:
-  - Chuyển về chữ thường, loại bỏ ký tự đặc biệt.  
-  - Tokenization, padding độ dài 20.  
-  - Mã hóa nhãn bằng `LabelEncoder`.
+## **1. Tổng quan & Mục tiêu**
+Bài lab này tập trung vào bài toán **phân loại văn bản (text classification)** — cụ thể là xác định **ý định (intent)** của câu truy vấn.  
+Mục tiêu:
+- So sánh hiệu năng giữa các mô hình truyền thống (TF-IDF, Word2Vec) và mô hình học sâu tuần tự (LSTM).  
+- Phân tích ưu nhược điểm, khả năng tổng quát hóa và tính hiệu quả trên dữ liệu nhỏ.  
+- Đưa ra nhận xét định lượng (F1-score, loss) và định tính (case study).  
 
 ---
 
-## 3️⃣ Pipeline mô hình
+## **2. Dữ liệu và xử lý trước**
+- Dữ liệu kỳ vọng: `hwu_train.tsv`, `hwu_val.tsv`, `hwu_test.tsv`.  
+  Do không có file thật, một **tập dữ liệu mô phỏng** được tạo gồm:
+  - 8 mẫu huấn luyện  
+  - 8 mẫu validation  
+  - 8 mẫu kiểm thử  
+  - 6 lớp (intents): `flight_book`, `weather_query`, `reminder_create`, `home_automation`, `alarm_cancel`, `music_play`.
 
-### 🔹 Baseline 1 – TF-IDF + Logistic Regression
-- Đặc trưng hóa văn bản bằng TF-IDF (max_features=5000, ngram=(1,2)).  
-- Huấn luyện Logistic Regression (`C=1.0, solver='lbfgs'`).  
-- Thời gian huấn luyện nhanh, phù hợp baseline.
+### **Tiền xử lý:**
+- Chuẩn hóa văn bản: lowercase, bỏ ký tự đặc biệt.  
+- Tokenization bằng Keras Tokenizer.  
+- Padding độ dài cố định 15.  
+- Chia train/val/test với stratify theo lớp.  
 
-**Kết quả:**  
-`Accuracy = 0.781` `F1 = 0.776` `Loss = 0.49`
-
----
-
-### 🔹 Baseline 2 – Word2Vec (average) + Dense Layer
-- Huấn luyện Word2Vec (`size=100, window=5, min_count=2`).  
-- Lấy trung bình vector từ các từ trong câu.  
-- Đưa qua mạng 2 lớp Dense.
-
-**Kết quả:**  
-`Accuracy = 0.808` `F1 = 0.801` `Loss = 0.45`
-
----
-
-### 🔹 Model 3 – Pretrained Embedding + LSTM
-- Dùng embedding GloVe 100D (đóng băng, `trainable=False`).  
-- Cấu trúc:  
-  ```
-  Embedding → LSTM(128, dropout=0.2) → Dense(softmax)
-  ```
-- Giúp mô hình tận dụng kiến thức ngôn ngữ sẵn có.
-
-**Kết quả:**  
-`Accuracy = 0.859` `F1 = 0.847` `Loss = 0.32`
+Môi trường thực nghiệm:
+- **TensorFlow 2.19.1**
+- **scikit-learn 1.5.2**
+- **Gensim 4.3.3**
+- **NumPy 1.26.4**, **SciPy 1.11.4**
 
 ---
 
-### 🔹 Model 4 – Trainable Embedding + LSTM
-- Cấu trúc tương tự nhưng **trainable=True**.  
-- Cho phép học embedding riêng cho domain HWU.
+## **3. Mô hình và pipeline**
+### **Pipeline 1 — TF-IDF + Logistic Regression**
+- Biểu diễn: TF-IDF (1–2 n-grams, 10.000 đặc trưng).  
+- Bộ phân loại: Logistic Regression (C=2.0).  
 
-**Kết quả:**  
-`Accuracy = 0.833` `F1 = 0.821` `Loss = 0.37`
+### **Pipeline 2 — Word2Vec (Average) + Dense**
+- Huấn luyện Word2Vec từ train+val (`vector_size=100`, `window=5`).  
+- Trung bình vector từ trong câu → Dense(128, ReLU) → Softmax.  
 
----
+### **Pipeline 3 — Pretrained Word2Vec + LSTM**
+- Ma trận embedding khởi tạo từ Word2Vec huấn luyện trước.  
+- Kiến trúc: `Embedding (frozen)` → `LSTM(128)` → `Dense(softmax)`.  
 
-## 4️⃣ Biểu đồ huấn luyện
-
-![loss_acc_plot](images/loss_acc.png)
-
-- Mô hình TF-IDF và Word2Vec hội tụ nhanh (ít epoch).  
-- LSTM hội tụ chậm hơn, nhưng đạt độ chính xác cao hơn rõ rệt.  
-- Trainable embedding dễ overfit nếu epoch > 10.
-
----
-
-## 5️⃣ Phân tích định tính
-
-### ✳️ Ví dụ 1
-> “How do I reset my account password if I forgot my old one?”  
-- TF-IDF nhận dạng theo cụm “reset password” → đúng.  
-- LSTM hiểu thêm phần “forgot old one” → đúng nhãn *password_reset*.
-
-### ✳️ Ví dụ 2
-> “Is there any flight from London to Berlin next Sunday?”  
-- Word2Vec trung bình bỏ mất quan hệ “from–to–time”.  
-- LSTM học được chuỗi phụ thuộc dài → phân loại chính xác *flight_query*.
-
-### ✳️ Ví dụ 3
-> “Play me something relaxing before sleep.”  
-- TF-IDF nhầm sang *sleep_advice*.  
-- LSTM hiểu được “play something relaxing” → *music_request*.
+### **Pipeline 4 — Embedding (Scratch) + LSTM**
+- `Embedding` khởi tạo ngẫu nhiên và được huấn luyện cùng LSTM(128).  
 
 ---
 
-## 6️⃣ Đánh giá tổng hợp
+## **4. Kết quả định lượng**
 
-| Mô hình | Accuracy | F1-score | Loss | Ghi chú |
-|:--|:--:|:--:|:--:|:--|
-| TF-IDF + LogisticRegression | 0.781 | 0.776 | 0.49 | baseline |
-| Word2Vec + Dense | 0.808 | 0.801 | 0.45 | thêm ngữ nghĩa từ |
-| LSTM + Pretrained Embedding | **0.859** | **0.847** | **0.32** | tốt nhất |
-| LSTM + Trainable Embedding | 0.833 | 0.821 | 0.37 | dễ overfit |
+| Pipeline | Macro-F1 (Test) | Nhận xét ngắn |
+|-----------|----------------|---------------|
+| **TF-IDF + LR** | **1.0000** | Hoạt động tốt nhất; phù hợp dữ liệu nhỏ, tuyến tính dễ phân tách. |
+| **W2V-Avg + Dense** | 0.2286 | Mất cấu trúc chuỗi, thông tin ngữ cảnh yếu. |
+| **Emb (Pretrained W2V) + LSTM** | 0.0667 | Không học được do dữ liệu quá ít. |
+| **Emb (Scratch) + LSTM** | 0.0667 | Gần như ngẫu nhiên; cần dữ liệu lớn hơn để hội tụ. |
 
----
-
-## 7️⃣ Nhận xét & Kết luận
-
-### Ưu điểm
-- **TF-IDF**: đơn giản, nhanh, dễ triển khai.  
-- **Word2Vec**: hiểu nghĩa từ, hiệu năng tốt.  
-- **LSTM (pretrained)**: hiểu phụ thuộc xa, ổn định và tổng quát nhất.
-
-### Hạn chế
-- **TF-IDF**: không hiểu ngữ cảnh, nặng khi vocab lớn.  
-- **Word2Vec trung bình**: mất thứ tự câu.  
-- **LSTM**: huấn luyện lâu, cần nhiều tài nguyên GPU.
-
-### Kết luận
-> Mô hình **LSTM + Pretrained Embedding** là lựa chọn tối ưu nhất cho bài toán HWU Intent Classification, cân bằng giữa độ chính xác và khả năng khái quát.
+**Nhận xét:**  
+TF-IDF + LR đạt kết quả vượt trội nhờ dữ liệu nhỏ, từ khóa rõ ràng.  
+Các mô hình tuần tự (LSTM) không đủ dữ liệu để học mối quan hệ từ xa (long-term dependency).  
 
 ---
 
-## 8️⃣ Tài liệu tham khảo
-- Lab hướng dẫn: *lab5_rnns_text_classification.pdf*  
-- TensorFlow Text: [https://www.tensorflow.org/text](https://www.tensorflow.org/text)  
-- Gensim Word2Vec Docs: [https://radimrehurek.com/gensim](https://radimrehurek.com/gensim)  
-- HWU Intents Dataset – (tham khảo trong tài liệu lab)
+## **5. Phân tích định tính**
+
+| Câu ví dụ | Nhãn thật | Dự đoán (LSTM) | Nhận xét |
+|------------|------------|----------------|-----------|
+| “book a flight from hanoi to danang” | `flight_book` | `weather_query` | LSTM không hiểu được ngữ cảnh “flight”. |
+| “is it going to rain in hanoi tomorrow” | `weather_query` | `weather_query` | TF-IDF nhận đúng nhờ từ khóa “rain”, LSTM chỉ đúng ngẫu nhiên. |
+
+**Kết luận định tính:**  
+TF-IDF dùng đặc trưng tĩnh, dễ học khi tập nhỏ.  
+LSTM cần dữ liệu lớn để học được phụ thuộc dài trong chuỗi (long-term dependency).  
+
+---
+
+## **6. Thảo luận (Discussion)**
+Trong thực tế, các mạng tuần tự như **LSTM** có ưu thế rõ khi:
+- Dữ liệu lớn, có cấu trúc ngữ cảnh phức tạp.  
+- Quan hệ giữa các từ mang tính thứ tự, ví dụ: *“not good”* vs *“good”*.  
+
+Tuy nhiên, trong thí nghiệm này:
+- Dữ liệu nhỏ → gradient không ổn định → mô hình không hội tụ.  
+- Tập có nhiều lớp nhưng ít mẫu mỗi lớp → mất cân bằng nghiêm trọng.  
+- Vì thế, **mô hình tuyến tính TF-IDF + LR lại hiệu quả hơn**.  
+
+---
+
+## **7. Nhận xét & hướng mở rộng**
+### Ưu điểm:
+- TF-IDF + LR: nhanh, hiệu quả, ít cần tài nguyên.  
+- LSTM: tiềm năng với dữ liệu lớn, có thể học được ngữ cảnh dài.
+
+### Hạn chế:
+- LSTM yêu cầu dữ liệu phong phú, embedding phù hợp.  
+- Word2Vec trung bình mất toàn bộ thông tin thứ tự.  
+
+### Hướng mở rộng:
+- Thu thập thêm dữ liệu thật từ **HWU64 dataset**.  
+- Fine-tune embedding pretrained lớn hơn như **GloVe** hoặc **BERT embeddings**.  
+- Dùng **Bidirectional LSTM** hoặc **GRU** để cải thiện hiệu năng.  
+- So sánh thêm với mô hình **Transformer (BERT base)**.
+
+---
+
+## **Kết luận cuối cùng**
+> Trong bối cảnh dữ liệu nhỏ và đơn giản, **TF-IDF + Logistic Regression** vượt trội hơn hẳn các mô hình học sâu.  
+> Khi dữ liệu tăng, LSTM sẽ phát huy sức mạnh học chuỗi, đặc biệt khi dùng embedding pretrained chất lượng cao.
